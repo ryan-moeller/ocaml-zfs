@@ -18,3 +18,13 @@ let () =
       in
       iter_pools None
   | Error e -> Printf.printf "error: %s\n" @@ Unix.error_message e
+
+(* Encrypted root filesystems are rejected until they are supported. *)
+let () =
+  let handle = Ioctls.open_handle () in
+  let config = Nvlist.alloc () in
+  let fsprops = Nvlist.alloc () in
+  Nvlist.add_string fsprops "encryption" "on";
+  match Zpool.create handle "testpool" config None (Some fsprops) with
+  | Error (_, _, why) -> assert (why = "encryption is TODO")
+  | Ok () -> assert false

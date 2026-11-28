@@ -80,7 +80,7 @@ let create handle poolname config propsopt fspropsopt =
               else
                 let props = Option.get props_opt in
                 (* TODO: crypto create *)
-                if Zfs_prop.has_encryption_props props then
+                if Zfs_prop.has_encryption_props fsprops then
                   Error (EzfsBadProp, "encryption is TODO")
                 else (
                   Nvlist.add_nvlist props "root-props-nvl" fsprops;
