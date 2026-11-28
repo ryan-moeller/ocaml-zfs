@@ -732,7 +732,7 @@ let validate nvl poolname version create import =
             Error (EzfsBadProp, Printf.sprintf "'%s' must be a string" propname)
           else
             let strval = Nvpair.value_string pair in
-            if strval != "enabled" && strval != "disabled" then
+            if strval <> "enabled" && strval <> "disabled" then
               Error
                 ( EzfsBadProp,
                   Printf.sprintf
@@ -934,7 +934,7 @@ let validate nvl poolname version create import =
                   else Ok ()
               | Ashift ->
                   let ashift_min = 9L and ashift_max = 16L in
-                  if intval != 0L && (intval < ashift_min || intval > ashift_max)
+                  if intval <> 0L && (intval < ashift_min || intval > ashift_max)
                   then
                     Error
                       ( EzfsBadProp,

@@ -2438,7 +2438,7 @@ let validate nvl dataset_type zoned create keyok =
                   (* XXX: libzfs checks against volblocksize/recordsize
                           if set first, but it may not be *)
                   if
-                    intval != 0L
+                    intval <> 0L
                     && (intval < Const.spa_minblocksize
                        || intval > Const.spa_maxblocksize
                        || not (Util.ispower2 intval))
@@ -2537,10 +2537,10 @@ let validate_name name dstypes modifying =
 let has_encryption_props nvl =
   let open Nvpair in
   (match Nvlist.lookup_uint64 nvl (to_string Encryption) with
-    | Some encryption when encryption != 0L -> true
+    | Some encryption when encryption <> 0L -> true
     | _ -> false)
   || (match Nvlist.lookup_string nvl (to_string Keylocation) with
-    | Some keylocation when keylocation != "none" -> true
+    | Some keylocation when keylocation <> "none" -> true
     | _ -> false)
   || Nvlist.exists nvl (to_string Keyformat)
   || Nvlist.exists nvl (to_string Pbkdf2_iters)

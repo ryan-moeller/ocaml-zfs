@@ -17,6 +17,7 @@ let () =
     [
       ("quota", "1G");
       ("recordsize", "16K");
+      ("special_small_blocks", "0");
       ("compression", "lz4");
       ("readonly", "on");
     ]
@@ -46,3 +47,25 @@ let () =
   assert (Result.is_ok (set ~create:true ~keyok:true ()));
   assert (Result.is_ok (set ~keyok:true ()));
   assert (error_of (set ()) = Some Error.EzfsBadProp)
+
+let validate_pool nvl =
+  let version = 5000L and create = true and import = false in
+  Zpool_prop.validate nvl "testpool" version create import
+
+let () =
+  let nvl = Nvlist.alloc () in
+  Nvlist.add_string nvl "feature@lz4_compress" "enabled";
+  Nvlist.add_string nvl "ashift" "0";
+  assert (Result.is_ok (validate_pool nvl))
+
+let () =
+  let nvl = Nvlist.alloc () in
+  Nvlist.add_string nvl "keylocation" "none";
+  assert (not (Zfs_prop.has_encryption_props nvl))
+
+let () =
+  let policy = Nvlist.alloc () in
+  Nvlist.add_uint32 policy "load-rewind-policy" 8l;
+  let config = Nvlist.alloc () in
+  Nvlist.add_nvlist config "load-policy" policy;
+  assert ((Util.get_load_policy config).rewind = 8l)

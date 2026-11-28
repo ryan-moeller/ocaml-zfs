@@ -235,7 +235,7 @@ let get_load_policy config =
         |> Option.value ~default:default.rewind
       in
       let rewind =
-        if Int32.logand rewind (Int32.lognot policies) != 0l then default.rewind
+        if Int32.logand rewind (Int32.lognot policies) <> 0l then default.rewind
         else if rewind = 0l then default.rewind
         else rewind
       in
