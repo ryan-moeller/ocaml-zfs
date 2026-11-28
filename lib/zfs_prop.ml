@@ -2537,7 +2537,7 @@ let validate_name name dstypes modifying =
 let has_encryption_props nvl =
   let open Nvpair in
   (match Nvlist.lookup_uint64 nvl (to_string Encryption) with
-    | Some encryption when encryption <> 0L -> true
+    | Some encryption when encryption <> 2L (* ZIO_CRYPT_OFF *) -> true
     | _ -> false)
   || (match Nvlist.lookup_string nvl (to_string Keylocation) with
     | Some keylocation when keylocation <> "none" -> true

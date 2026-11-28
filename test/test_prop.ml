@@ -60,6 +60,7 @@ let () =
 
 let () =
   let nvl = Nvlist.alloc () in
+  Nvlist.add_uint64 nvl "encryption" 2L (* off *);
   Nvlist.add_string nvl "keylocation" "none";
   assert (not (Zfs_prop.has_encryption_props nvl))
 
