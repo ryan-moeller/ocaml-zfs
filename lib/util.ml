@@ -107,7 +107,7 @@ let nicestrtonum s =
               else
                 let finalint = Int64.shift_left intval amt in
                 let unshifted = Int64.shift_right finalint amt in
-                if unshifted != intval then Error "numeric value is too large"
+                if unshifted <> intval then Error "numeric value is too large"
                 else Ok finalint
           | None -> Error (Printf.sprintf "invalid numeric suffix '%s'" suffix))
   with
