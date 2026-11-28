@@ -2363,14 +2363,14 @@ let validate nvl dataset_type zoned create keyok =
                       ( EzfsBadProp,
                         Printf.sprintf "component of '%s' is too long" propname
                       )
-                  else if zoned && Util.getzoneid () = 0 then
+                  else if zoned && not (Util.jailed ()) then
                     Error
                       ( EzfsZoned,
                         Printf.sprintf
                           "'%s' cannot be set while dataset 'zoned' property \
                            is set"
                           propname )
-                  else if (not zoned) && Util.getzoneid () != 0 then
+                  else if (not zoned) && Util.jailed () then
                     Error
                       ( EzfsZoned,
                         Printf.sprintf
@@ -2378,14 +2378,14 @@ let validate nvl dataset_type zoned create keyok =
                           propname )
                   else Ok ()
               | Sharesmb | Sharenfs ->
-                  if zoned && Util.getzoneid () = 0 then
+                  if zoned && not (Util.jailed ()) then
                     Error
                       ( EzfsZoned,
                         Printf.sprintf
                           "'%s' cannot be set while dataset 'zoned' property \
                            is set"
                           propname )
-                  else if (not zoned) && Util.getzoneid () != 0 then
+                  else if (not zoned) && Util.jailed () then
                     Error
                       ( EzfsZoned,
                         Printf.sprintf

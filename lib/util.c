@@ -36,20 +36,20 @@ caml_zfs_util_get_system_hostid(value unit)
 }
 
 CAMLprim value
-caml_zfs_util_getzoneid(value unit)
+caml_zfs_util_jailed(value unit)
 {
 	CAMLparam1 (unit);
 	size_t size;
-	int jid, err;
+	int jailed, err;
 
-	size = sizeof jid;
+	size = sizeof jailed;
 	caml_release_runtime_system();
-	err = sysctlbyname("security.jail.param.jid", &jid, &size, NULL, 0);
+	err = sysctlbyname("security.jail.jailed", &jailed, &size, NULL, 0);
 	caml_acquire_runtime_system();
 	if (err) {
 		caml_failwith("sysctlbyname");
 	}
-	CAMLreturn (Val_int(jid));
+	CAMLreturn (Val_bool(jailed));
 }
 
 CAMLprim value

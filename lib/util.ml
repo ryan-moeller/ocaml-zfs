@@ -75,7 +75,7 @@ external int_of_ddt_prune_unit : ddt_prune_unit -> int
   = "caml_zfs_util_int_of_t"
 
 external get_system_hostid : unit -> int32 = "caml_zfs_util_get_system_hostid"
-external getzoneid : unit -> int = "caml_zfs_util_getzoneid"
+external jailed : unit -> bool = "caml_zfs_util_jailed"
 external error_of_int : int -> Unix.error = "caml_zfs_util_error_of_int"
 external int_of_objset_type : objset_type -> int = "caml_zfs_util_int_of_t"
 

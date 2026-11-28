@@ -50,15 +50,13 @@ let decode_propname s zoned =
       | Userused | Userquota | Userobjused | Userobjquota -> (
           try
             let pw = Unix.getpwnam ident in
-            if zoned && Util.getzoneid () != 0 then None
-            else Some (prop, pw.pw_uid)
+            if zoned && Util.jailed () then None else Some (prop, pw.pw_uid)
           with Not_found ->
             Scanf.sscanf_opt ident "%d%!" (fun rid -> (prop, rid)))
       | Groupused | Groupquota | Groupobjused | Groupobjquota -> (
           try
             let gr = Unix.getgrnam ident in
-            if zoned && Util.getzoneid () != 0 then None
-            else Some (prop, gr.gr_gid)
+            if zoned && Util.jailed () then None else Some (prop, gr.gr_gid)
           with Not_found ->
             Scanf.sscanf_opt ident "%d%!" (fun rid -> (prop, rid)))
       | Projectused | Projectquota | Projectobjused | Projectobjquota ->
