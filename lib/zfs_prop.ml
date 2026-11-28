@@ -2278,14 +2278,16 @@ let validate nvl dataset_type zoned create keyok =
     else
       (* We have a supported zfs property. *)
       let attrs = attributes prop in
+      let key_param_ok = is_encryption_key_param prop && keyok in
+      let set_once = attrs.onetime || attrs.onetime_default in
       if not (Array.mem dataset_type attrs.dataset_types) then
         Error
           ( EzfsBadProp,
             Printf.sprintf "'%s' does not apply to datasets of this type"
               propname )
-      else if attrs.readonly || not (is_encryption_key_param prop && keyok) then
+      else if attrs.readonly && not key_param_ok then
         Error (EzfsPropReadonly, Printf.sprintf "'%s' is readonly" propname)
-      else if (not create) && attrs.onetime then
+      else if set_once && not (create || key_param_ok) then
         Error
           ( EzfsBadProp,
             Printf.sprintf "property '%s' can only be set at creation time"
