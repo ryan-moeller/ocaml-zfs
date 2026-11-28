@@ -461,6 +461,8 @@ let () =
       failwith @@ Unix.error_message e);
   (match Ioctls.pool_scan handle test_pool_name ScanNone ScrubNormal with
   | Ok () -> ()
+  (* The scrub may finish before it can be canceled. *)
+  | Error Unix.ENOENT -> ()
   | Error e ->
       Printf.eprintf "pool_scan failed (ScanNone)\n";
       failwith @@ Unix.error_message e);
