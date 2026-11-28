@@ -244,7 +244,7 @@ let get_load_policy config =
         |> Option.value ~default:default.maxmeta
       in
       let maxdata =
-        Nvlist.lookup_uint64 policy "load-data-threash"
+        Nvlist.lookup_uint64 policy "load-data-thresh"
         |> Option.value ~default:default.maxdata
       in
       let txg =

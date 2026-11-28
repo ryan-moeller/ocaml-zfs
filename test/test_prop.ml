@@ -67,6 +67,9 @@ let () =
 let () =
   let policy = Nvlist.alloc () in
   Nvlist.add_uint32 policy "load-rewind-policy" 8l;
+  Nvlist.add_uint64 policy "load-data-thresh" 3L;
   let config = Nvlist.alloc () in
   Nvlist.add_nvlist config "load-policy" policy;
-  assert ((Util.get_load_policy config).rewind = 8l)
+  let loaded = Util.get_load_policy config in
+  assert (loaded.rewind = 8l);
+  assert (loaded.maxdata = 3L)
