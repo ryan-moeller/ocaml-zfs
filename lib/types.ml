@@ -35,6 +35,7 @@ type pool_scan_stat = {
   error_scrub_examined : int64;
   error_scrub_to_be_examined : int64;
   pass_error_scrub_pause : int64;
+  pass_scrub_flags : int64 option; (* not reported by older kernels *)
 }
 
 type dsl_scan_state = None | Scanning | Finished | Canceled | ErrorScrubbing

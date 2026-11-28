@@ -14,3 +14,12 @@ let () =
   List.iter
     (fun s -> assert (Result.is_error (Util.nicestrtonum s)))
     [ "8E"; "16E"; "1Z"; "1X"; "none" ]
+
+let () =
+  List.iter
+    (fun (len, flags) ->
+      let array = Array.init len Int64.of_int in
+      let stat = Util.pool_scan_stat_of_array array in
+      assert (stat.pass_error_scrub_pause = 21L);
+      assert (stat.pass_scrub_flags = flags))
+    [ (22, None); (23, Some 22L) ]

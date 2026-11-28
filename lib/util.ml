@@ -9,7 +9,8 @@ external int_of_pool_scrub_cmd : pool_scrub_cmd -> int
   = "caml_zfs_util_int_of_t"
 
 let pool_scan_stat_of_array array =
-  assert (Array.length array = 22);
+  (* Newer kernels may append fields. *)
+  assert (Array.length array >= 22);
   {
     func = array.(0);
     state = array.(1);
@@ -33,6 +34,8 @@ let pool_scan_stat_of_array array =
     error_scrub_examined = array.(19);
     error_scrub_to_be_examined = array.(20);
     pass_error_scrub_pause = array.(21);
+    pass_scrub_flags =
+      (if Array.length array > 22 then Some array.(22) else None);
   }
 
 external int_of_dsl_scan_state : dsl_scan_state -> int
