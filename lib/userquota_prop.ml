@@ -39,7 +39,7 @@ let to_string = function
   | Projectused -> "projectused"
   | Projectquota -> "projectquota"
   | Projectobjused -> "projectobjused"
-  | Projectobjquota -> "projectoboquota"
+  | Projectobjquota -> "projectobjquota"
 
 let decode_propname s zoned =
   let ( >>= ) = Option.bind in
