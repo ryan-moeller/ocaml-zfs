@@ -147,6 +147,7 @@ caml_zfs_ioc_pool_destroy(value handle, value name, value log_msg)
 	CAMLparam3 (handle, name, log_msg);
 	CAMLlocal1 (ret);
 	zfs_cmd_t zc = {"\0"};
+	char *history;
 	int fd, err;
 
 	fd = Devzfs_val(handle);
@@ -156,10 +157,12 @@ caml_zfs_ioc_pool_destroy(value handle, value name, value log_msg)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_history = (uint64_t)(uintptr_t)String_val(log_msg);
+	history = caml_stat_strdup(String_val(log_msg));
+	zc.zc_history = (uint64_t)(uintptr_t)history;
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_DESTROY, &zc);
 	caml_acquire_runtime_system();
+	caml_stat_free(history);
 	if (err) {
 		ret = caml_alloc(1, 1);
 		Store_field(ret, 0, caml_unix_error_of_code(err));
@@ -253,6 +256,7 @@ caml_zfs_ioc_pool_export(value handle, value name, value force,
 	CAMLparam5 (handle, name, force, hardforce, log_msg_opt);
 	CAMLlocal2 (log_msg, ret);
 	zfs_cmd_t zc = {"\0"};
+	char *history = NULL;
 	int fd, err;
 
 	fd = Devzfs_val(handle);
@@ -266,11 +270,13 @@ caml_zfs_ioc_pool_export(value handle, value name, value force,
 	zc.zc_guid = Bool_val(hardforce);
 	if (Is_some(log_msg_opt)) {
 		log_msg = Some_val(log_msg_opt);
-		zc.zc_history = (uint64_t)(uintptr_t)String_val(log_msg);
+		history = caml_stat_strdup(String_val(log_msg));
+		zc.zc_history = (uint64_t)(uintptr_t)history;
 	}
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_EXPORT, &zc);
 	caml_acquire_runtime_system();
+	caml_stat_free(history);
 	if (err) {
 		ret = caml_alloc(1, 1);
 		Store_field(ret, 0, caml_unix_error_of_code(err));
@@ -989,13 +995,12 @@ caml_zfs_ioc_dataset_list_next(value handle, value name, value simple,
 	CAMLparam4 (handle, name, simple, cookie);
 	CAMLlocal4 (buffer, record, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
-	const char *saved_name;
+	char saved_name[sizeof zc.zc_name];
 	uint64_t saved_cookie;
 	int fd, err;
 
 	fd = Devzfs_val(handle);
-	saved_name = String_val(name);
-	if (strlcpy(zc.zc_name, saved_name, sizeof zc.zc_name)
+	if (strlcpy(zc.zc_name, String_val(name), sizeof zc.zc_name)
 	    >= sizeof zc.zc_name) {
 		ret = caml_alloc(1, 1);
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
@@ -1014,6 +1019,7 @@ caml_zfs_ioc_dataset_list_next(value handle, value name, value simple,
 			CAMLreturn (ret);
 		}
 	}
+	(void) strcpy(saved_name, zc.zc_name);
 	caml_release_runtime_system();
 	while ((err = zfs_ioctl(fd, ZFS_IOC_DATASET_LIST_NEXT, &zc)) == ENOMEM) {
 		if (zc.zc_simple) {
@@ -1069,13 +1075,12 @@ caml_zfs_ioc_snapshot_list_next(value handle, value name, value simple,
 	CAMLparam4 (handle, name, simple, cookie);
 	CAMLlocal4 (buffer, record, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
-	const char *saved_name;
+	char saved_name[sizeof zc.zc_name];
 	uint64_t saved_cookie;
 	int fd, err;
 
 	fd = Devzfs_val(handle);
-	saved_name = String_val(name);
-	if (strlcpy(zc.zc_name, saved_name, sizeof zc.zc_name)
+	if (strlcpy(zc.zc_name, String_val(name), sizeof zc.zc_name)
 	    >= sizeof zc.zc_name) {
 		ret = caml_alloc(1, 1);
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
@@ -1094,6 +1099,7 @@ caml_zfs_ioc_snapshot_list_next(value handle, value name, value simple,
 			CAMLreturn (ret);
 		}
 	}
+	(void) strcpy(saved_name, zc.zc_name);
 	caml_release_runtime_system();
 	while ((err = zfs_ioctl(fd, ZFS_IOC_SNAPSHOT_LIST_NEXT, &zc)) == ENOMEM) {
 		if (zc.zc_simple) {
