@@ -182,15 +182,18 @@ caml_zfs_ioc_pool_import_native(value handle, value name, value guid,
 {
 	CAMLparam5 (handle, name, guid, config, props_opt);
 	CAMLxparam1 (flags);
-	CAMLlocal3 (props, tuple, ret);
+	CAMLlocal4 (props, buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
 	fd = Devzfs_val(handle);
 	if (strlcpy(zc.zc_name, String_val(name), sizeof zc.zc_name)
 	    >= sizeof zc.zc_name) {
+		tuple = caml_alloc_tuple(2);
+		Store_field(tuple, 0, Val_none);
+		Store_field(tuple, 1, caml_unix_error_of_code(ENAMETOOLONG));
 		ret = caml_alloc(1, 1);
-		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
+		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
 	zc.zc_guid = Int64_val(guid);
@@ -208,8 +211,11 @@ caml_zfs_ioc_pool_import_native(value handle, value name, value guid,
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
 		err = errno;
+		tuple = caml_alloc_tuple(2);
+		Store_field(tuple, 0, Val_none);
+		Store_field(tuple, 1, caml_unix_error_of_code(err));
 		ret = caml_alloc(1, 1);
-		Store_field(ret, 0, caml_unix_error_of_code(err));
+		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
 	caml_release_runtime_system();
@@ -224,14 +230,21 @@ caml_zfs_ioc_pool_import_native(value handle, value name, value guid,
 	}
 	caml_acquire_runtime_system();
 	if (err) {
-		char *p = (char *)zc.zc_nvlist_dst;
-		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		tuple = caml_alloc_tuple(2);
-		Store_field(tuple, 0, alloc_initialized_bigarray(p, len));
+		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
+			char *p = (char *)zc.zc_nvlist_dst;
+			size_t len = (size_t)zc.zc_nvlist_dst_size;
+			buffer = alloc_initialized_bigarray(p, len);
+			free(p);
+			Store_field(tuple, 0, caml_alloc_some(buffer));
+		} else {
+			void *p = (void *)zc.zc_nvlist_dst;
+			free(p);
+			Store_field(tuple, 0, Val_none);
+		}
 		Store_field(tuple, 1, caml_unix_error_of_code(err));
 		ret = caml_alloc(1, 1);
 		Store_field(ret, 0, tuple);
-		free(p);
 	} else {
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;

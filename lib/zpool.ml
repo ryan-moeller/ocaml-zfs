@@ -217,10 +217,14 @@ let import handle config newnameopt propsopt flags =
     with
     | Ok packed_config -> Ok (Nvlist.unpack packed_config)
     | Error (packed_errors, errno) -> (
-        let errors = Nvlist.unpack packed_errors in
+        let load_info =
+          Option.bind packed_errors (fun packed_errors ->
+              let errors = Nvlist.unpack packed_errors in
+              Nvlist.lookup_nvlist errors "load_info")
+        in
         match errno with
         | Unix.EOPNOTSUPP -> (
-            match Nvlist.lookup_nvlist errors "load_info" with
+            match load_info with
             | Some info -> (
                 match Nvlist.lookup_nvlist info "unsup_feat" with
                 | Some features_nvl ->
@@ -255,7 +259,7 @@ let import handle config newnameopt propsopt flags =
                 | None -> Error (EzfsBadVersion, to_string EzfsBadVersion))
             | None -> Error (EzfsBadVersion, to_string EzfsBadVersion))
         | Unix.EUNKNOWNERR 71 (* EREMOTE (EREMOTEIO) *) -> (
-            match Nvlist.lookup_nvlist errors "load_info" with
+            match load_info with
             | Some info ->
                 let mmp_state =
                   Option.get @@ Nvlist.lookup_uint64 info "mmp_state"
@@ -288,7 +292,7 @@ let import handle config newnameopt propsopt flags =
         | Unix.EINVAL -> Error (EzfsInvalConfig, to_string EzfsInvalConfig)
         | Unix.EROFS -> Error (EzfsBadDev, "one or more devices is read only")
         | Unix.ENXIO -> (
-            match Nvlist.lookup_nvlist errors "load_info" with
+            match load_info with
             | Some info -> (
                 match Nvlist.lookup_nvlist info "missing_vdevs" with
                 | Some missing_nvl ->

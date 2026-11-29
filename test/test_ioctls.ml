@@ -408,6 +408,12 @@ let () =
   let config = Nvlist.unpack packed_config in
   let guid = Option.get @@ Nvlist.lookup_uint64 config "pool_guid" in
   Printf.printf "pool guid: %Lu\n" guid;
+  let import name =
+    Ioctls.pool_import handle name guid packed_config None [| ImportOnly |]
+  in
+  (* The kernel returns no errors list when it rejects the pool name. *)
+  assert (import "bad@name" = Error (None, Unix.EINVAL));
+  assert (import (String.make 4096 'a') = Error (None, Unix.ENAMETOOLONG));
   (match
      Ioctls.pool_import handle test_pool_name guid packed_config None
        [| ImportOnly |]
@@ -417,9 +423,13 @@ let () =
       let name = Option.get @@ Nvlist.lookup_string conf "name" in
       Printf.printf "imported pool: %s\n" name
   | Error (packed_conf, e) ->
-      let _conf = Nvlist.unpack packed_conf in
+      let _conf = Option.map Nvlist.unpack packed_conf in
       Printf.eprintf "pool_import failed\n";
       failwith @@ Unix.error_message e);
+  (* It does return one when the import itself fails. *)
+  (match import test_pool_name with
+  | Error (Some errors, Unix.EEXIST) -> ignore @@ Nvlist.unpack errors
+  | _ -> failwith "importing an imported pool didn't fail with errors");
   common_cleanup vdevs
 
 (* pool_configs *)
@@ -1035,7 +1045,7 @@ let () =
     with
     | Ok packed_config -> Nvlist.unpack packed_config
     | Error (packed_config, e) ->
-        let _config = Nvlist.unpack packed_config in
+        let _config = Option.map Nvlist.unpack packed_config in
         Printf.eprintf "pool_import failed (obj_to_path)\n";
         failwith @@ Unix.error_message e
   in
