@@ -3536,7 +3536,7 @@ caml_zfs_ioc_channel_program(value handle, value name, value args,
 	caml_acquire_runtime_system();
 	if (err) {
 		tuple = caml_alloc_tuple(2);
-		if (zc.zc_nvlist_dst_filled && errno != ENOMEM) {
+		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
 			buffer = alloc_initialized_bigarray(p, len);
