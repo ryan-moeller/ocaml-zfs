@@ -1038,6 +1038,10 @@ caml_zfs_ioc_dataset_list_next(value handle, value name, value simple,
 	}
 	caml_acquire_runtime_system();
 	if (err == ESRCH) {
+		if (!zc.zc_simple) {
+			void *p = (void *)zc.zc_nvlist_dst;
+			free(p);
+		}
 		ret = caml_alloc(1, 0);
 		Store_field(ret, 0, Val_none);
 	} else if (err) {
@@ -1118,6 +1122,10 @@ caml_zfs_ioc_snapshot_list_next(value handle, value name, value simple,
 	}
 	caml_acquire_runtime_system();
 	if (err == ESRCH) {
+		if (!zc.zc_simple) {
+			void *p = (void *)zc.zc_nvlist_dst;
+			free(p);
+		}
 		ret = caml_alloc(1, 0);
 		Store_field(ret, 0, Val_none);
 	} else if (err) {
