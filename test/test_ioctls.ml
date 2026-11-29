@@ -41,6 +41,13 @@ let vdev_file_create name =
   Unix.close fd;
   path
 
+let buffer_of_bytes bytes off len =
+  let buffer = Bigarray.(Array1.create char c_layout len) in
+  for i = 0 to len - 1 do
+    buffer.{i} <- Bytes.get bytes (off + i)
+  done;
+  buffer
+
 let vdev_label_read path =
   let vdev_labels = 4 in
   let sizeof_vdev_label = 256 * 1024 in
@@ -60,10 +67,10 @@ let vdev_label_read path =
           ignore @@ Unix.read fd label (label_offset size l) sizeof_vdev_label;
           let vdev_phys_start = 16 * 1024 in
           let vdev_phys_size = 112 * 1024 in
-          let vdev_phys = Bytes.sub label vdev_phys_start vdev_phys_size in
-          let nvlist_start = 0 in
           let nvlist_size = vdev_phys_size - (5 * 8) in
-          let packed_config = Bytes.sub vdev_phys nvlist_start nvlist_size in
+          let packed_config =
+            buffer_of_bytes label vdev_phys_start nvlist_size
+          in
           let config = Nvlist.unpack packed_config in
           Option.bind (Nvlist.lookup_uint64 config "state") @@ fun state ->
           if state > 2L then None
@@ -498,19 +505,24 @@ let () =
     match Ioctls.pool_get_history handle test_pool_name offset with
     | Ok None -> ()
     | Ok (Some historybuf) ->
-        let historybuf_len = Bytes.length historybuf in
+        let historybuf_len = Bigarray.Array1.dim historybuf in
         let rec entries_at size_offset =
           let size_len = 8 in
           if size_offset + size_len > historybuf_len then size_offset
           else
             let entry_offset = size_offset + size_len in
             let entry_len =
-              Int64.to_int @@ Bytes.get_int64_le historybuf size_offset
+              let size =
+                Bytes.init size_len (fun i -> historybuf.{size_offset + i})
+              in
+              Int64.to_int @@ Bytes.get_int64_le size 0
             in
             let entry_end = entry_offset + entry_len in
             if entry_end > historybuf_len then size_offset
             else
-              let packed_entry = Bytes.sub historybuf entry_offset entry_len in
+              let packed_entry =
+                Bigarray.Array1.sub historybuf entry_offset entry_len
+              in
               let entry = Nvlist.unpack packed_entry in
               let rec entry_loop pair =
                 match Nvlist.next_nvpair entry pair with

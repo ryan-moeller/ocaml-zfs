@@ -458,15 +458,18 @@ let get_history handle poolname cookie =
   with
   | Ok None -> Ok None
   | Ok (Some buf) ->
-      let buflen = Bytes.length buf in
+      let buflen = Bigarray.Array1.dim buf in
       let rec unpack_record offset records =
         let recstart = offset + 8 in
         if recstart >= buflen then (List.rev records, offset)
         else
-          let reclen = Bytes.get_int64_le buf offset |> Int64.to_int in
+          let reclen =
+            let size = Bytes.init 8 (fun i -> buf.{offset + i}) in
+            Bytes.get_int64_le size 0 |> Int64.to_int
+          in
           if recstart + reclen > buflen then (List.rev records, offset)
           else
-            let packed_record = Bytes.sub buf recstart reclen in
+            let packed_record = Bigarray.Array1.sub buf recstart reclen in
             let record = Nvlist.unpack packed_record in
             let next_offset = recstart + reclen in
             unpack_record next_offset (record :: records)

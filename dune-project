@@ -19,7 +19,7 @@
  (name zfs)
  (synopsis "Bindings for OpenZFS ioctls")
  (description "Functions for managing ZFS")
- (depends ocaml dune base-unix (nvpair (= 0.1.0)) sysctl)
+ (depends ocaml dune base-unix (nvpair (= 0.2.0)) sysctl)
  (tags
   (topics OpenZFS ZFS)))
 

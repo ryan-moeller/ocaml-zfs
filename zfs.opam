@@ -12,7 +12,7 @@ depends: [
   "ocaml"
   "dune" {>= "3.14"}
   "base-unix"
-  "nvpair" {= "0.1.0"}
+  "nvpair" {= "0.2.0"}
   "sysctl"
   "odoc" {with-doc}
 ]

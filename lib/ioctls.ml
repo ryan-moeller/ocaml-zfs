@@ -6,8 +6,11 @@ external open_handle : unit -> handle = "caml_devzfs_open"
 
 (* pool_create handle name packed_config packed_props *)
 external pool_create :
-  handle -> string -> bytes -> bytes option -> (unit, Unix.error) result
-  = "caml_zfs_ioc_pool_create"
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  Nvpair.buffer option ->
+  (unit, Unix.error) result = "caml_zfs_ioc_pool_create"
 
 (* pool_destroy handle name log_msg *)
 external pool_destroy : handle -> string -> string -> (unit, Unix.error) result
@@ -18,10 +21,10 @@ external pool_import :
   handle ->
   string ->
   int64 ->
-  bytes ->
-  bytes option ->
+  Nvpair.buffer ->
+  Nvpair.buffer option ->
   import_flags array ->
-  (bytes, bytes * Unix.error) result
+  (Nvpair.buffer, Nvpair.buffer * Unix.error) result
   = "caml_zfs_ioc_pool_import_bytecode" "caml_zfs_ioc_pool_import_native"
 
 (* pool_export handle name force hardforce log_str *)
@@ -31,18 +34,19 @@ external pool_export :
 
 (* pool_configs handle ns_gen *)
 external pool_configs :
-  handle -> int64 -> ((int64 * bytes) option, Unix.error) result
+  handle -> int64 -> ((int64 * Nvpair.buffer) option, Unix.error) result
   = "caml_zfs_ioc_pool_configs"
 
 (* pool_stats handle name *)
 external pool_stats :
   handle ->
   string ->
-  (bytes option * string option * Unix.error option, Unix.error) result
+  (Nvpair.buffer option * string option * Unix.error option, Unix.error) result
   = "caml_zfs_ioc_pool_stats"
 
 (* pool_tryimport handle packed_config *)
-external pool_tryimport : handle -> bytes -> (bytes, Unix.error) result
+external pool_tryimport :
+  handle -> Nvpair.buffer -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_pool_tryimport"
 
 (* pool_scan handle name func cmd *)
@@ -63,12 +67,12 @@ external pool_upgrade : handle -> string -> int64 -> (unit, Unix.error) result
 
 (* pool_get_history handle name offset *)
 external pool_get_history :
-  handle -> string -> int64 -> (bytes option, Unix.error) result
+  handle -> string -> int64 -> (Nvpair.buffer option, Unix.error) result
   = "caml_zfs_ioc_pool_get_history"
 
 (* vdev_add handle name packed_config check_ashift *)
 external vdev_add :
-  handle -> string -> bytes -> bool -> (unit, Unix.error) result
+  handle -> string -> Nvpair.buffer -> bool -> (unit, Unix.error) result
   = "caml_zfs_ioc_vdev_add"
 
 (* vdev_remove handle name guid *)
@@ -93,7 +97,7 @@ external vdev_attach :
   handle ->
   string ->
   int64 ->
-  bytes ->
+  Nvpair.buffer ->
   bool ->
   bool ->
   (unit, Unix.error) result
@@ -115,11 +119,15 @@ external vdev_setfru :
 
 (* objset_stats handle name simple *)
 external objset_stats :
-  handle -> string -> bool -> (objset_stats * bytes option, Unix.error) result
+  handle ->
+  string ->
+  bool ->
+  (objset_stats * Nvpair.buffer option, Unix.error) result
   = "caml_zfs_ioc_objset_stats"
 
 (* objset_zplprops handle name *)
-external objset_zplprops : handle -> string -> (bytes, Unix.error) result
+external objset_zplprops :
+  handle -> string -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_objset_zplprops"
 
 (* dataset_list_next handle name simple cookie *)
@@ -128,8 +136,9 @@ external dataset_list_next :
   string ->
   bool ->
   int64 ->
-  ((string * objset_stats * bytes option * int64) option, Unix.error) result
-  = "caml_zfs_ioc_dataset_list_next"
+  ( (string * objset_stats * Nvpair.buffer option * int64) option,
+    Unix.error )
+  result = "caml_zfs_ioc_dataset_list_next"
 
 (* snapshot_list_next handle name simple cookie *)
 external snapshot_list_next :
@@ -137,16 +146,19 @@ external snapshot_list_next :
   string ->
   bool ->
   int64 ->
-  ((string * objset_stats * bytes option * int64) option, Unix.error) result
-  = "caml_zfs_ioc_snapshot_list_next"
+  ( (string * objset_stats * Nvpair.buffer option * int64) option,
+    Unix.error )
+  result = "caml_zfs_ioc_snapshot_list_next"
 
 (* set_prop handle name packed_props *)
 external set_prop :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
-  = "caml_zfs_ioc_set_prop"
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result = "caml_zfs_ioc_set_prop"
 
 (* create handle name packed_args *)
-external create : handle -> string -> bytes -> (unit, Unix.error) result
+external create : handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_create"
 
 (* destroy handle name defer *)
@@ -155,7 +167,7 @@ external destroy : handle -> string -> bool -> (unit, Unix.error) result
 
 (* rollback handle name packed_args *)
 external rollback :
-  handle -> string -> bytes option -> (bytes, Unix.error) result
+  handle -> string -> Nvpair.buffer option -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_rollback"
 
 (* rename handle oldname newname flags *)
@@ -167,14 +179,14 @@ external rename :
 external recv :
   handle ->
   string ->
-  bytes option ->
-  bytes option ->
+  Nvpair.buffer option ->
+  Nvpair.buffer option ->
   string ->
   string option ->
   Unix.file_descr ->
   bytes ->
   bool ->
-  (int64 * zprop_errflag array * bytes, Unix.error) result
+  (int64 * zprop_errflag array * Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_recv_bytecode" "caml_zfs_ioc_recv_native"
 
 (* send handle name fd fromorigin sendobj fromobj estimate flags *)
@@ -216,8 +228,8 @@ external clear :
   handle ->
   string ->
   int64 option ->
-  bytes option ->
-  (bytes option, Unix.error) result = "caml_zfs_ioc_clear"
+  Nvpair.buffer option ->
+  (Nvpair.buffer option, Unix.error) result = "caml_zfs_ioc_clear"
 
 (* promote handle name *)
 external promote : handle -> string -> (unit, string option * Unix.error) result
@@ -225,8 +237,10 @@ external promote : handle -> string -> (unit, string option * Unix.error) result
 
 (* snapshot handle name packed_args *)
 external snapshot :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
-  = "caml_zfs_ioc_snapshot"
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result = "caml_zfs_ioc_snapshot"
 
 (* dsobj_to_dsname handle name dsobj *)
 external dsobj_to_dsname :
@@ -238,20 +252,21 @@ external obj_to_path : handle -> string -> int64 -> (string, Unix.error) result
   = "caml_zfs_ioc_obj_to_path"
 
 (* pool_set_props handle name packed_props *)
-external pool_set_props : handle -> string -> bytes -> (unit, Unix.error) result
+external pool_set_props :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_pool_set_props"
 
 (* pool_get_props handle name *)
-external pool_get_props : handle -> string -> (bytes, Unix.error) result
+external pool_get_props : handle -> string -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_pool_get_props"
 
 (* set_fsacl handle name un packed_acl *)
 external set_fsacl :
-  handle -> string -> bool -> bytes -> (unit, Unix.error) result
+  handle -> string -> bool -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_set_fsacl"
 
 (* get_fsacl handle name *)
-external get_fsacl : handle -> string -> (bytes, Unix.error) result
+external get_fsacl : handle -> string -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_get_fsacl"
 
 (* share not implemented in openzfs *)
@@ -287,20 +302,25 @@ external userspace_upgrade : handle -> string -> (unit, Unix.error) result
 
 (* hold handle name packed_args *)
 external hold :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
-  = "caml_zfs_ioc_hold"
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result = "caml_zfs_ioc_hold"
 
 (* release handle name packed_args *)
 external release :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
-  = "caml_zfs_ioc_release"
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result = "caml_zfs_ioc_release"
 
 (* get_holds handle name *)
-external get_holds : handle -> string -> (bytes, Unix.error) result
+external get_holds : handle -> string -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_get_holds"
 
 (* objset_recvd_props handle name *)
-external objset_recvd_props : handle -> string -> (bytes, Unix.error) result
+external objset_recvd_props :
+  handle -> string -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_objset_recvd_props"
 
 (* vdev_split handle name newname packed_conf packed_props export *)
@@ -308,8 +328,8 @@ external vdev_split :
   handle ->
   string ->
   string ->
-  bytes ->
-  bytes option ->
+  Nvpair.buffer ->
+  Nvpair.buffer option ->
   bool ->
   (unit, Unix.error) result
   = "caml_zfs_ioc_vdev_split_bytecode" "caml_zfs_ioc_vdev_split_native"
@@ -340,22 +360,26 @@ external space_written :
   = "caml_zfs_ioc_space_written"
 
 (* space_snaps handle lastsnap packed_args *)
-external space_snaps : handle -> string -> bytes -> (bytes, Unix.error) result
+external space_snaps :
+  handle -> string -> Nvpair.buffer -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_space_snaps"
 
 (* destroy_snaps handle name packed_args *)
 external destroy_snaps :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result
   = "caml_zfs_ioc_destroy_snaps"
 
 (* pool_reguid handle name packed_args *)
 external pool_reguid :
-  handle -> string -> bytes option -> (unit, Unix.error) result
+  handle -> string -> Nvpair.buffer option -> (unit, Unix.error) result
   = "caml_zfs_ioc_pool_reguid"
 
 (* pool_reopen handle name packed_args *)
 external pool_reopen :
-  handle -> string -> bytes option -> (unit, Unix.error) result
+  handle -> string -> Nvpair.buffer option -> (unit, Unix.error) result
   = "caml_zfs_ioc_pool_reopen"
 
 (* send_progress handle name fd *)
@@ -364,56 +388,68 @@ external send_progress :
   = "caml_zfs_ioc_send_progress"
 
 (* log_history handle packed_args *)
-external log_history : handle -> bytes -> (unit, Unix.error) result
+external log_history : handle -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_log_history"
 
 (* send_new handle tosnap packed_args *)
-external send_new : handle -> string -> bytes -> (unit, Unix.error) result
+external send_new :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_send_new"
 
 (* send_space handle tosnap packed_args *)
 external send_space :
-  handle -> string -> bytes option -> (bytes, Unix.error) result
+  handle -> string -> Nvpair.buffer option -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_send_space"
 
 (* clone handle name packed_args *)
 external clone :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
-  = "caml_zfs_ioc_clone"
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result = "caml_zfs_ioc_clone"
 
 (* bookmark handle name packed_args *)
 external bookmark :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
-  = "caml_zfs_ioc_bookmark"
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result = "caml_zfs_ioc_bookmark"
 
 (* get_bookmarks handle name packed_props *)
 external get_bookmarks :
-  handle -> string -> bytes option -> (bytes, Unix.error) result
+  handle -> string -> Nvpair.buffer option -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_get_bookmarks"
 
 (* destroy_bookmarks handle name packed_list *)
 external destroy_bookmarks :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result
   = "caml_zfs_ioc_destroy_bookmarks"
 
 (* recv_new handle name packed_args *)
-external recv_new : handle -> string -> bytes -> (bytes, Unix.error) result
+external recv_new :
+  handle -> string -> Nvpair.buffer -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_recv_new"
 
 (* pool_sync handle name packed_args *)
-external pool_sync : handle -> string -> bytes -> (unit, Unix.error) result
+external pool_sync :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_pool_sync"
 
 (* channel_program handle name packed_args memlimit *)
 external channel_program :
   handle ->
   string ->
-  bytes ->
+  Nvpair.buffer ->
   int64 ->
-  (bytes, bytes option * Unix.error) result = "caml_zfs_ioc_channel_program"
+  (Nvpair.buffer, Nvpair.buffer option * Unix.error) result
+  = "caml_zfs_ioc_channel_program"
 
 (* load_key handle name packed_args *)
-external load_key : handle -> string -> bytes -> (unit, Unix.error) result
+external load_key :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_load_key"
 
 (* unload_key handle name *)
@@ -421,7 +457,8 @@ external unload_key : handle -> string -> (unit, Unix.error) result
   = "caml_zfs_ioc_unload_key"
 
 (* change_key handle name packed_args *)
-external change_key : handle -> string -> bytes -> (unit, Unix.error) result
+external change_key :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_change_key"
 
 (* remap not implemented on openzfs *)
@@ -436,54 +473,68 @@ external pool_discard_checkpoint : handle -> string -> (unit, Unix.error) result
 
 (* pool_initialize handle name packed_args *)
 external pool_initialize :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result
   = "caml_zfs_ioc_pool_initialize"
 
 (* pool_trim handle name packed_args *)
 external pool_trim :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
-  = "caml_zfs_ioc_pool_trim"
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result = "caml_zfs_ioc_pool_trim"
 
 (* redact handle name packed_args *)
-external redact : handle -> string -> bytes -> (unit, Unix.error) result
+external redact : handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_redact"
 
 (* get_bookmark_props handle name *)
-external get_bookmark_props : handle -> string -> (bytes, Unix.error) result
+external get_bookmark_props :
+  handle -> string -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_get_bookmark_props"
 
 (* wait handle name packed_args *)
-external wait : handle -> string -> bytes -> (bytes, Unix.error) result
+external wait :
+  handle -> string -> Nvpair.buffer -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_wait"
 
 (* wait_fs handle name packed_args *)
-external wait_fs : handle -> string -> bytes -> (bytes, Unix.error) result
+external wait_fs :
+  handle -> string -> Nvpair.buffer -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_wait_fs"
 
 (* vdev_get_props handle name packed_args *)
 external vdev_get_props :
-  handle -> string -> bytes -> (bytes, Unix.error) result
+  handle -> string -> Nvpair.buffer -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_vdev_get_props"
 
 (* vdev_set_props handle name packed_args *)
 external vdev_set_props :
-  handle -> string -> bytes -> (unit, bytes option * Unix.error) result
+  handle ->
+  string ->
+  Nvpair.buffer ->
+  (unit, Nvpair.buffer option * Unix.error) result
   = "caml_zfs_ioc_vdev_set_props"
 
 (* pool_scrub handle name packed_args *)
-external pool_scrub : handle -> string -> bytes -> (unit, Unix.error) result
+external pool_scrub :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_pool_scrub"
 
 (* pool_prefetch handle name packed_args *)
-external pool_prefetch : handle -> string -> bytes -> (unit, Unix.error) result
+external pool_prefetch :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_pool_prefetch"
 
 (* ddt_prune handle name packed_args *)
-external ddt_prune : handle -> string -> bytes -> (unit, Unix.error) result
+external ddt_prune :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_ddt_prune"
 
 (* nextboot handle packed_args *)
-external nextboot : handle -> bytes -> (unit, Unix.error) result
+external nextboot : handle -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_nextboot"
 
 (* jail handle name jid *)
@@ -495,9 +546,10 @@ external unjail : handle -> string -> int -> (unit, Unix.error) result
   = "caml_zfs_ioc_unjail"
 
 (* set_bootenv handle name packed_args *)
-external set_bootenv : handle -> string -> bytes -> (unit, Unix.error) result
+external set_bootenv :
+  handle -> string -> Nvpair.buffer -> (unit, Unix.error) result
   = "caml_zfs_ioc_set_bootenv"
 
 (* get_bootenv handle name *)
-external get_bootenv : handle -> string -> (bytes, Unix.error) result
+external get_bootenv : handle -> string -> (Nvpair.buffer, Unix.error) result
   = "caml_zfs_ioc_get_bootenv"

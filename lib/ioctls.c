@@ -12,6 +12,7 @@
 #include <string.h>
 #include <caml/mlvalues.h>
 #include <caml/alloc.h>
+#include <caml/bigarray.h>
 #include <caml/memory.h>
 #include <caml/fail.h>
 #include <caml/threads.h>
@@ -55,6 +56,17 @@ static void
 custom_finalize_devzfs(value handle)
 {
 	close(Devzfs_val(handle));
+}
+
+static value
+alloc_initialized_bigarray(const void *p, size_t len)
+{
+	value buffer;
+
+	buffer = caml_ba_alloc_dims(CAML_BA_CHAR | CAML_BA_C_LAYOUT, 1, NULL,
+	    (intnat)len);
+	memcpy(Caml_ba_data_val(buffer), p, len);
+	return (buffer);
 }
 
 CAMLprim value
@@ -109,12 +121,12 @@ caml_zfs_ioc_pool_create(value handle, value name, value config, value props_opt
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Bytes_val(config);
-	zc.zc_nvlist_conf_size = caml_string_length(config);
+	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Caml_ba_data_val(config);
+	zc.zc_nvlist_conf_size = Caml_ba_array_val(config)->dim[0];
 	if (Is_some(props_opt)) {
 		props = Some_val(props_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(props);
-		zc.zc_nvlist_src_size = caml_string_length(props);
+		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(props);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(props)->dim[0];
 	}
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_CREATE, &zc);
@@ -179,12 +191,12 @@ caml_zfs_ioc_pool_import_native(value handle, value name, value guid,
 		CAMLreturn (ret);
 	}
 	zc.zc_guid = Int64_val(guid);
-	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Bytes_val(config);
-	zc.zc_nvlist_conf_size = caml_string_length(config);
+	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Caml_ba_data_val(config);
+	zc.zc_nvlist_conf_size = Caml_ba_array_val(config)->dim[0];
 	if (Is_some(props_opt)) {
 		props = Some_val(props_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(props);
-		zc.zc_nvlist_src_size = caml_string_length(props);
+		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(props);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(props)->dim[0];
 	}
 	for (uint_t i = 0; i < Wosize_val(flags); i++) {
 		zc.zc_cookie |= Import_flag_val(Field(flags, i));
@@ -212,7 +224,7 @@ caml_zfs_ioc_pool_import_native(value handle, value name, value guid,
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		tuple = caml_alloc_tuple(2);
-		Store_field(tuple, 0, caml_alloc_initialized_string(len, p));
+		Store_field(tuple, 0, alloc_initialized_bigarray(p, len));
 		Store_field(tuple, 1, caml_unix_error_of_code(err));
 		ret = caml_alloc(1, 1);
 		Store_field(ret, 0, tuple);
@@ -221,7 +233,7 @@ caml_zfs_ioc_pool_import_native(value handle, value name, value guid,
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -273,7 +285,7 @@ CAMLprim value
 caml_zfs_ioc_pool_configs(value handle, value ns_gen)
 {
 	CAMLparam2 (handle, ns_gen);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	uint64_t gen;
 	int fd, err;
@@ -314,11 +326,11 @@ caml_zfs_ioc_pool_configs(value handle, value ns_gen)
 	} else {
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
-		bytes = caml_alloc_initialized_string(len, p);
+		buffer = alloc_initialized_bigarray(p, len);
 		free(p);
 		tuple = caml_alloc_tuple(2);
 		Store_field(tuple, 0, caml_copy_int64(zc.zc_cookie));
-		Store_field(tuple, 1, bytes);
+		Store_field(tuple, 1, buffer);
 		ret = caml_alloc(1, 0);
 		Store_field(ret, 0, caml_alloc_some(tuple));
 	}
@@ -329,7 +341,7 @@ CAMLprim value
 caml_zfs_ioc_pool_stats(value handle, value name)
 {
 	CAMLparam2 (handle, name);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -362,10 +374,10 @@ caml_zfs_ioc_pool_stats(value handle, value name)
 	if (zc.zc_nvlist_dst_filled) {
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
-		bytes = caml_alloc_initialized_string(len, p);
+		buffer = alloc_initialized_bigarray(p, len);
 		free(p);
 		tuple = caml_alloc_tuple(3);
-		Store_field(tuple, 0, caml_alloc_some(bytes));
+		Store_field(tuple, 0, caml_alloc_some(buffer));
 		Store_field(tuple, 1, zc.zc_value[0] == '\0' ? Val_none :
 		    caml_alloc_some(caml_copy_string(zc.zc_value)));
 		Store_field(tuple, 2, zc.zc_cookie == 0 ? Val_none :
@@ -401,8 +413,8 @@ caml_zfs_ioc_pool_tryimport(value handle, value config)
 	int fd, err;
 
 	fd = Devzfs_val(handle);
-	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Bytes_val(config);
-	zc.zc_nvlist_conf_size = caml_string_length(config);
+	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Caml_ba_data_val(config);
+	zc.zc_nvlist_conf_size = Caml_ba_array_val(config)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(CONFIG_BUF_MINSIZE,
 	    zc.zc_nvlist_conf_size * 32);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
@@ -432,7 +444,7 @@ caml_zfs_ioc_pool_tryimport(value handle, value config)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -529,7 +541,7 @@ CAMLprim value
 caml_zfs_ioc_pool_get_history(value handle, value name, value offset)
 {
 	CAMLparam3 (handle, name, offset);
-	CAMLlocal2 (bytes, ret);
+	CAMLlocal2 (buffer, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -564,8 +576,8 @@ caml_zfs_ioc_pool_get_history(value handle, value name, value offset)
 		if (len == 0) {
 			Store_field(ret, 0, Val_none);
 		} else {
-			bytes = caml_alloc_initialized_string(len, p);
-			Store_field(ret, 0, caml_alloc_some(bytes));
+			buffer = alloc_initialized_bigarray(p, len);
+			Store_field(ret, 0, caml_alloc_some(buffer));
 		}
 		free(p);
 	}
@@ -588,8 +600,8 @@ caml_zfs_ioc_vdev_add(value handle, value name, value config,
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Bytes_val(config);
-	zc.zc_nvlist_conf_size = caml_string_length(config);
+	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Caml_ba_data_val(config);
+	zc.zc_nvlist_conf_size = Caml_ba_array_val(config)->dim[0];
 	zc.zc_flags = Bool_val(check_ashift);
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_VDEV_ADD, &zc);
@@ -712,8 +724,8 @@ caml_zfs_ioc_vdev_attach_native(value handle, value name, value guid,
 		CAMLreturn (ret);
 	}
 	zc.zc_guid = Int64_val(guid);
-	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Bytes_val(config);
-	zc.zc_nvlist_conf_size = caml_string_length(config);
+	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Caml_ba_data_val(config);
+	zc.zc_nvlist_conf_size = Caml_ba_array_val(config)->dim[0];
 	zc.zc_cookie = Bool_val(replacing);
 	zc.zc_simple = Bool_val(rebuild);
 	caml_release_runtime_system();
@@ -858,7 +870,7 @@ CAMLprim value
 caml_zfs_ioc_objset_stats(value handle, value name, value simple)
 {
 	CAMLparam3 (handle, name, simple);
-	CAMLlocal4 (bytes, record, tuple, ret);
+	CAMLlocal4 (buffer, record, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -911,9 +923,9 @@ caml_zfs_ioc_objset_stats(value handle, value name, value simple)
 		} else {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 1, caml_alloc_some(bytes));
+			Store_field(tuple, 1, caml_alloc_some(buffer));
 		}
 		ret = caml_alloc(1, 0);
 		Store_field(ret, 0, tuple);
@@ -964,7 +976,7 @@ caml_zfs_ioc_objset_zplprops(value handle, value name)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -975,7 +987,7 @@ caml_zfs_ioc_dataset_list_next(value handle, value name, value simple,
     value cookie)
 {
 	CAMLparam4 (handle, name, simple, cookie);
-	CAMLlocal4 (bytes, record, tuple, ret);
+	CAMLlocal4 (buffer, record, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	const char *saved_name;
 	uint64_t saved_cookie;
@@ -1039,9 +1051,9 @@ caml_zfs_ioc_dataset_list_next(value handle, value name, value simple,
 		} else {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 2, caml_alloc_some(bytes));
+			Store_field(tuple, 2, caml_alloc_some(buffer));
 		}
 		Store_field(tuple, 3, caml_copy_int64(zc.zc_cookie));
 		ret = caml_alloc(1, 0);
@@ -1055,7 +1067,7 @@ caml_zfs_ioc_snapshot_list_next(value handle, value name, value simple,
     value cookie)
 {
 	CAMLparam4 (handle, name, simple, cookie);
-	CAMLlocal4 (bytes, record, tuple, ret);
+	CAMLlocal4 (buffer, record, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	const char *saved_name;
 	uint64_t saved_cookie;
@@ -1119,9 +1131,9 @@ caml_zfs_ioc_snapshot_list_next(value handle, value name, value simple,
 		} else {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 2, caml_alloc_some(bytes));
+			Store_field(tuple, 2, caml_alloc_some(buffer));
 		}
 		Store_field(tuple, 3, caml_copy_int64(zc.zc_cookie));
 		ret = caml_alloc(1, 0);
@@ -1134,7 +1146,7 @@ CAMLprim value
 caml_zfs_ioc_set_prop(value handle, value name, value props)
 {
 	CAMLparam3 (handle, name, props);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -1148,8 +1160,8 @@ caml_zfs_ioc_set_prop(value handle, value name, value props)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(props);
-	zc.zc_nvlist_src_size = caml_string_length(props);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(props);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(props)->dim[0];
 	zc.zc_nvlist_dst_size = 256 * 1024;
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -1169,9 +1181,9 @@ caml_zfs_ioc_set_prop(value handle, value name, value props)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -1204,8 +1216,8 @@ caml_zfs_ioc_create(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_CREATE, &zc);
 	caml_acquire_runtime_system();
@@ -1264,8 +1276,8 @@ caml_zfs_ioc_rollback(value handle, value name, value args_option)
 	}
 	if (Is_some(args_option)) {
 		args = Some_val(args_option);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-		zc.zc_nvlist_src_size = caml_string_length(args);
+		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	}
 	zc.zc_nvlist_dst_size = 128 * 1024;
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
@@ -1295,7 +1307,7 @@ caml_zfs_ioc_rollback(value handle, value name, value args_option)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -1380,7 +1392,7 @@ caml_zfs_ioc_recv_native(value handle, value name, value props_opt,
 {
 	CAMLparam5 (handle, name, props_opt, override_opt, snapname);
 	CAMLxparam4 (origin_opt, desc, begin_rec, force);
-	CAMLlocal5 (string, bytes, errflags, tuple, ret);
+	CAMLlocal5 (string, buffer, errflags, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -1408,14 +1420,16 @@ caml_zfs_ioc_recv_native(value handle, value name, value props_opt,
 		}
 	}
 	if (Is_some(props_opt)) {
-		bytes = Some_val(props_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(bytes);
-		zc.zc_nvlist_src_size = caml_string_length(bytes);
+		buffer = Some_val(props_opt);
+		zc.zc_nvlist_src =
+		    (uint64_t)(uintptr_t)Caml_ba_data_val(buffer);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(buffer)->dim[0];
 	}
 	if (Is_some(override_opt)) {
-		bytes = Some_val(override_opt);
-		zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Bytes_val(bytes);
-		zc.zc_nvlist_conf_size = caml_string_length(bytes);
+		buffer = Some_val(override_opt);
+		zc.zc_nvlist_conf =
+		    (uint64_t)(uintptr_t)Caml_ba_data_val(buffer);
+		zc.zc_nvlist_conf_size = Caml_ba_array_val(buffer)->dim[0];
 	}
 	zc.zc_cookie = Int_val(desc);
 	if (caml_string_length(begin_rec) != sizeof zc.zc_begin_record) {
@@ -1445,14 +1459,14 @@ caml_zfs_ioc_recv_native(value handle, value name, value props_opt,
 	} else {
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
-		bytes = caml_alloc_initialized_string(len, p);
+		buffer = alloc_initialized_bigarray(p, len);
 		free(p);
 		errflags = make_flag_array(zprop_errflags,
 		    nitems(zprop_errflags), zc.zc_obj);
 		tuple = caml_alloc_tuple(3);
 		Store_field(tuple, 0, caml_copy_int64(zc.zc_cookie));
 		Store_field(tuple, 1, errflags);
-		Store_field(tuple, 2, bytes);
+		Store_field(tuple, 2, buffer);
 		ret = caml_alloc(1, 0);
 		Store_field(ret, 0, tuple);
 	}
@@ -1762,7 +1776,7 @@ CAMLprim value
 caml_zfs_ioc_clear(value handle, value name, value guid_opt, value rewind_opt)
 {
 	CAMLparam4 (handle, name, guid_opt, rewind_opt);
-	CAMLlocal4 (guid, rewind, bytes, ret);
+	CAMLlocal4 (guid, rewind, buffer, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -1779,8 +1793,9 @@ caml_zfs_ioc_clear(value handle, value name, value guid_opt, value rewind_opt)
 	}
 	if (Is_some(rewind_opt)) {
 		rewind = Some_val(rewind_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(rewind);
-		zc.zc_nvlist_src_size = caml_string_length(rewind);
+		zc.zc_nvlist_src =
+		    (uint64_t)(uintptr_t)Caml_ba_data_val(rewind);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(rewind)->dim[0];
 		zc.zc_nvlist_dst_size = 256 * 1024;
 		zc.zc_nvlist_dst =
 		    (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
@@ -1819,9 +1834,9 @@ caml_zfs_ioc_clear(value handle, value name, value guid_opt, value rewind_opt)
 		if (zc.zc_nvlist_dst) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(ret, 0, caml_alloc_some(bytes));
+			Store_field(ret, 0, caml_alloc_some(buffer));
 		} else {
 			Store_field(ret, 0, Val_none);
 		}
@@ -1872,7 +1887,7 @@ CAMLprim value
 caml_zfs_ioc_snapshot(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -1886,8 +1901,8 @@ caml_zfs_ioc_snapshot(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(zc.zc_nvlist_src_size * 2, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -1915,9 +1930,9 @@ caml_zfs_ioc_snapshot(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -2008,8 +2023,8 @@ caml_zfs_ioc_pool_set_props(value handle, value name, value props)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(props);
-	zc.zc_nvlist_src_size = caml_string_length(props);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(props);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(props)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_SET_PROPS, &zc);
 	caml_acquire_runtime_system();
@@ -2027,7 +2042,7 @@ CAMLprim value
 caml_zfs_ioc_pool_get_props(value handle, value name)
 {
 	CAMLparam2 (handle, name);
-	CAMLlocal2 (bytes, ret);
+	CAMLlocal2 (buffer, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -2065,10 +2080,10 @@ caml_zfs_ioc_pool_get_props(value handle, value name)
 	} else {
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
-		bytes = caml_alloc_initialized_string(len, p);
+		buffer = alloc_initialized_bigarray(p, len);
 		free(p);
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, bytes);
+		Store_field(ret, 0, buffer);
 	}
 	CAMLreturn (ret);
 }
@@ -2089,8 +2104,8 @@ caml_zfs_ioc_set_fsacl(value handle, value name, value un, value acl)
 		CAMLreturn (ret);
 	}
 	zc.zc_perm_action = Bool_val(un);
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(acl);
-	zc.zc_nvlist_src_size = caml_string_length(acl);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(acl);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(acl)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_SET_FSACL, &zc);
 	caml_acquire_runtime_system();
@@ -2147,7 +2162,7 @@ caml_zfs_ioc_get_fsacl(value handle, value name)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -2325,7 +2340,7 @@ CAMLprim value
 caml_zfs_ioc_hold(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -2339,8 +2354,8 @@ caml_zfs_ioc_hold(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -2368,9 +2383,9 @@ caml_zfs_ioc_hold(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -2392,7 +2407,7 @@ CAMLprim value
 caml_zfs_ioc_release(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -2406,8 +2421,8 @@ caml_zfs_ioc_release(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -2435,9 +2450,9 @@ caml_zfs_ioc_release(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -2498,7 +2513,7 @@ caml_zfs_ioc_get_holds(value handle, value name)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -2548,7 +2563,7 @@ caml_zfs_ioc_objset_recvd_props(value handle, value name)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -2577,12 +2592,12 @@ caml_zfs_ioc_vdev_split_native(value handle, value name, value newname,
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Bytes_val(conf);
-	zc.zc_nvlist_conf_size = caml_string_length(conf);
+	zc.zc_nvlist_conf = (uint64_t)(uintptr_t)Caml_ba_data_val(conf);
+	zc.zc_nvlist_conf_size = Caml_ba_array_val(conf)->dim[0];
 	if (Is_some(props_opt)) {
 		props = Some_val(props_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(props);
-		zc.zc_nvlist_src_size = caml_string_length(props);
+		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(props);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(props)->dim[0];
 	}
 	if (Bool_val(export)) {
 		zc.zc_cookie = ZPOOL_EXPORT_AFTER_SPLIT;
@@ -2812,8 +2827,8 @@ caml_zfs_ioc_space_snaps(value handle, value last, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -2842,7 +2857,7 @@ caml_zfs_ioc_space_snaps(value handle, value last, value args)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -2852,7 +2867,7 @@ CAMLprim value
 caml_zfs_ioc_destroy_snaps(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -2866,8 +2881,8 @@ caml_zfs_ioc_destroy_snaps(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -2895,9 +2910,9 @@ caml_zfs_ioc_destroy_snaps(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -2932,8 +2947,8 @@ caml_zfs_ioc_pool_reguid(value handle, value name, value args_opt)
 	}
 	if (Is_some(args_opt)) {
 		args = Some_val(args_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-		zc.zc_nvlist_src_size = caml_string_length(args);
+		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	}
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_REGUID, &zc);
@@ -2965,8 +2980,8 @@ caml_zfs_ioc_pool_reopen(value handle, value name, value args_opt)
 	}
 	if (Is_some(args_opt)) {
 		args = Some_val(args_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-		zc.zc_nvlist_src_size = caml_string_length(args);
+		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	}
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_REOPEN, &zc);
@@ -3022,8 +3037,8 @@ caml_zfs_ioc_log_history(value handle, value args)
 	int fd, err;
 
 	fd = Devzfs_val(handle);
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_LOG_HISTORY, &zc);
 	caml_acquire_runtime_system();
@@ -3052,8 +3067,8 @@ caml_zfs_ioc_send_new(value handle, value tosnap, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_SEND_NEW, &zc);
 	caml_acquire_runtime_system();
@@ -3084,8 +3099,8 @@ caml_zfs_ioc_send_space(value handle, value tosnap, value args_opt)
 	}
 	if (Is_some(args_opt)) {
 		args = Some_val(args_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-		zc.zc_nvlist_src_size = caml_string_length(args);
+		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	}
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
@@ -3115,7 +3130,7 @@ caml_zfs_ioc_send_space(value handle, value tosnap, value args_opt)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -3125,7 +3140,7 @@ CAMLprim value
 caml_zfs_ioc_clone(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -3139,8 +3154,8 @@ caml_zfs_ioc_clone(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3168,9 +3183,9 @@ caml_zfs_ioc_clone(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -3192,7 +3207,7 @@ CAMLprim value
 caml_zfs_ioc_bookmark(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -3206,8 +3221,8 @@ caml_zfs_ioc_bookmark(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3235,9 +3250,9 @@ caml_zfs_ioc_bookmark(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -3272,8 +3287,8 @@ caml_zfs_ioc_get_bookmarks(value handle, value name, value props_opt)
 	}
 	if (Is_some(props_opt)) {
 		props = Some_val(props_opt);
-		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(props);
-		zc.zc_nvlist_src_size = caml_string_length(props);
+		zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(props);
+		zc.zc_nvlist_src_size = Caml_ba_array_val(props)->dim[0];
 	}
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
@@ -3303,7 +3318,7 @@ caml_zfs_ioc_get_bookmarks(value handle, value name, value props_opt)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -3313,7 +3328,7 @@ CAMLprim value
 caml_zfs_ioc_destroy_bookmarks(value handle, value name, value list)
 {
 	CAMLparam3 (handle, name, list);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -3327,8 +3342,8 @@ caml_zfs_ioc_destroy_bookmarks(value handle, value name, value list)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(list);
-	zc.zc_nvlist_src_size = caml_string_length(list);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(list);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(list)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3356,9 +3371,9 @@ caml_zfs_ioc_destroy_bookmarks(value handle, value name, value list)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -3391,8 +3406,8 @@ caml_zfs_ioc_recv_new(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3421,7 +3436,7 @@ caml_zfs_ioc_recv_new(value handle, value name, value args)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -3442,8 +3457,8 @@ caml_zfs_ioc_pool_sync(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_SYNC, &zc);
 	caml_acquire_runtime_system();
@@ -3462,7 +3477,7 @@ caml_zfs_ioc_channel_program(value handle, value name, value args,
     value memlimit)
 {
 	CAMLparam4 (handle, name, args, memlimit);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -3476,8 +3491,8 @@ caml_zfs_ioc_channel_program(value handle, value name, value args,
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = Int64_val(memlimit);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3497,9 +3512,9 @@ caml_zfs_ioc_channel_program(value handle, value name, value args,
 		if (zc.zc_nvlist_dst_filled && errno != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -3512,7 +3527,7 @@ caml_zfs_ioc_channel_program(value handle, value name, value args,
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -3533,8 +3548,8 @@ caml_zfs_ioc_load_key(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_LOAD_KEY, &zc);
 	caml_acquire_runtime_system();
@@ -3591,8 +3606,8 @@ caml_zfs_ioc_change_key(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_CHANGE_KEY, &zc);
 	caml_acquire_runtime_system();
@@ -3666,7 +3681,7 @@ CAMLprim value
 caml_zfs_ioc_pool_initialize(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -3680,8 +3695,8 @@ caml_zfs_ioc_pool_initialize(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3709,9 +3724,9 @@ caml_zfs_ioc_pool_initialize(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -3733,7 +3748,7 @@ CAMLprim value
 caml_zfs_ioc_pool_trim(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -3747,8 +3762,8 @@ caml_zfs_ioc_pool_trim(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3776,9 +3791,9 @@ caml_zfs_ioc_pool_trim(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -3811,8 +3826,8 @@ caml_zfs_ioc_redact(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_REDACT, &zc);
 	caml_acquire_runtime_system();
@@ -3870,7 +3885,7 @@ caml_zfs_ioc_get_bookmark_props(value handle, value name)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -3891,8 +3906,8 @@ caml_zfs_ioc_wait(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3921,7 +3936,7 @@ caml_zfs_ioc_wait(value handle, value name, value args)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -3942,8 +3957,8 @@ caml_zfs_ioc_wait_fs(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -3972,7 +3987,7 @@ caml_zfs_ioc_wait_fs(value handle, value name, value args)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -3993,8 +4008,8 @@ caml_zfs_ioc_vdev_get_props(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -4023,7 +4038,7 @@ caml_zfs_ioc_vdev_get_props(value handle, value name, value args)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
@@ -4033,7 +4048,7 @@ CAMLprim value
 caml_zfs_ioc_vdev_set_props(value handle, value name, value args)
 {
 	CAMLparam3 (handle, name, args);
-	CAMLlocal3 (bytes, tuple, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
 	int fd, err;
 
@@ -4047,8 +4062,8 @@ caml_zfs_ioc_vdev_set_props(value handle, value name, value args)
 		Store_field(ret, 0, tuple);
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	zc.zc_nvlist_dst_size = MAX(2 * zc.zc_nvlist_src_size, 128 * 1024);
 	zc.zc_nvlist_dst = (uint64_t)(uintptr_t)malloc(zc.zc_nvlist_dst_size);
 	if (zc.zc_nvlist_dst == 0) {
@@ -4076,9 +4091,9 @@ caml_zfs_ioc_vdev_set_props(value handle, value name, value args)
 		if (zc.zc_nvlist_dst_filled && err != ENOMEM) {
 			char *p = (char *)zc.zc_nvlist_dst;
 			size_t len = (size_t)zc.zc_nvlist_dst_size;
-			bytes = caml_alloc_initialized_string(len, p);
+			buffer = alloc_initialized_bigarray(p, len);
 			free(p);
-			Store_field(tuple, 0, caml_alloc_some(bytes));
+			Store_field(tuple, 0, caml_alloc_some(buffer));
 		} else {
 			void *p = (void *)zc.zc_nvlist_dst;
 			free(p);
@@ -4111,8 +4126,8 @@ caml_zfs_ioc_pool_scrub(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_SCRUB, &zc);
 	caml_acquire_runtime_system();
@@ -4142,8 +4157,8 @@ caml_zfs_ioc_pool_prefetch(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_POOL_PREFETCH, &zc);
 	caml_acquire_runtime_system();
@@ -4178,8 +4193,8 @@ caml_zfs_ioc_ddt_prune(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_DDT_PRUNE, &zc);
 	caml_acquire_runtime_system();
@@ -4207,8 +4222,8 @@ caml_zfs_ioc_nextboot(value handle, value args)
 	int fd, err;
 
 	fd = Devzfs_val(handle);
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_NEXTBOOT, &zc);
 	caml_acquire_runtime_system();
@@ -4295,8 +4310,8 @@ caml_zfs_ioc_set_bootenv(value handle, value name, value args)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Bytes_val(args);
-	zc.zc_nvlist_src_size = caml_string_length(args);
+	zc.zc_nvlist_src = (uint64_t)(uintptr_t)Caml_ba_data_val(args);
+	zc.zc_nvlist_src_size = Caml_ba_array_val(args)->dim[0];
 	caml_release_runtime_system();
 	err = zfs_ioctl(fd, ZFS_IOC_SET_BOOTENV, &zc);
 	caml_acquire_runtime_system();
@@ -4353,7 +4368,7 @@ caml_zfs_ioc_get_bootenv(value handle, value name)
 		char *p = (char *)zc.zc_nvlist_dst;
 		size_t len = (size_t)zc.zc_nvlist_dst_size;
 		ret = caml_alloc(1, 0);
-		Store_field(ret, 0, caml_alloc_initialized_string(len, p));
+		Store_field(ret, 0, alloc_initialized_bigarray(p, len));
 		free(p);
 	}
 	CAMLreturn (ret);
