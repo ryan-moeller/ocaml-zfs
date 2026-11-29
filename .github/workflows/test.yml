@@ -31,6 +31,7 @@ jobs:
               git+https://github.com/ryan-moeller/ocaml-nvpair.git
           run: |
             set -e
+            kldload -n zfs
             eval $(opam env)
             dune build
             dune test
