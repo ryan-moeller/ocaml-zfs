@@ -28,7 +28,7 @@ jobs:
             opam pin add -y sysctl \
               git+https://github.com/ryan-moeller/ocaml-sysctl.git
             opam pin add -y nvpair \
-              git+https://github.com/ryan-moeller/ocaml-nvpair.git
+              git+https://github.com/ryan-moeller/ocaml-nvpair.git#0.1.0
           run: |
             set -e
             kldload -n zfs
