@@ -11,10 +11,9 @@ bug-reports: "https://github.com/ryan-moeller/ocaml-zfs/issues"
 depends: [
   "ocaml"
   "dune" {>= "3.14"}
-  "str"
+  "base-unix"
   "nvpair" {= "0.1.0"}
   "sysctl"
-  "unix"
   "odoc" {with-doc}
 ]
 build: [
