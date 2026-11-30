@@ -374,8 +374,6 @@ let scan handle poolname scan_func scrub_cmd =
       when (scan_func = ScanScrub || scan_func = ScanErrorScrub)
            && scrub_cmd = ScrubNormal ->
         Ok ()
-    | Error Unix.ENOENT when scan_func != ScanNone && scrub_cmd = ScrubPause ->
-        Ok ()
     | Error Unix.EBUSY -> (
         match stats handle poolname with
         | Ok (Some config, _altroot, _error) -> (
@@ -410,7 +408,12 @@ let scan handle poolname scan_func scrub_cmd =
                 else Error (EzfsResilvering, to_string EzfsResilvering)
             | None -> Error (EzfsResilvering, to_string EzfsResilvering))
         | _ -> Error (EzfsResilvering, to_string EzfsResilvering))
-    | Error Unix.ENOENT -> Error (EzfsNoScrub, to_string EzfsNoScrub)
+    | Error Unix.ENOENT -> (
+        (* Either the scrub or the whole pool is missing. *)
+        match stats handle poolname with
+        | Error (EzfsNoEnt, _, why) -> Error (EzfsNoEnt, why)
+        | _ when scan_func != ScanNone && scrub_cmd = ScrubPause -> Ok ()
+        | _ -> Error (EzfsNoScrub, to_string EzfsNoScrub))
     | Error Unix.EOPNOTSUPP when scan_func = ScanResilver ->
         Error (EzfsNoResilverDefer, to_string EzfsNoResilverDefer)
     | Error errno -> Error (zpool_standard_error errno)
