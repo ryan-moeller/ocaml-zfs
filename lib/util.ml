@@ -168,7 +168,7 @@ let rec format_vdev_tree nvl s nameopt indent =
   match Nvlist.lookup_nvlist_array nvl "children" with
   | Some children ->
       (* TODO: formatting env vars *)
-      let format_vdev child s =
+      let format_vdev s child =
         let name =
           if Nvlist.exists child "not_present" then
             Nvlist.lookup_uint64 child "guid"
@@ -214,7 +214,7 @@ let rec format_vdev_tree nvl s nameopt indent =
         in
         format_vdev_tree child s (Some name) (indent + 2)
       in
-      Array.fold_right format_vdev children ""
+      Array.fold_left format_vdev s children
   | None -> s
 
 let get_load_policy config =
