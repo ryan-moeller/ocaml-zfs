@@ -30,8 +30,12 @@ let set_props_version handle poolname props version =
 let set_props handle poolname props =
   let ( let* ) = Result.bind in
   let* oldprops = get_props handle poolname in
-  Option.get @@ Nvlist.lookup_uint64 oldprops Zpool_prop.(to_string Version)
-  |> set_props_version handle poolname props
+  let version =
+    let propname = Zpool_prop.(to_string Version) in
+    let prop = Option.get @@ Nvlist.lookup_nvlist oldprops propname in
+    Option.get @@ Nvlist.lookup_uint64 prop "value"
+  in
+  set_props_version handle poolname props version
 
 let create handle poolname config propsopt fspropsopt =
   let ( let* ) = Result.bind in
