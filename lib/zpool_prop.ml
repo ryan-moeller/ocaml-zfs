@@ -895,14 +895,18 @@ let validate nvl poolname version create import =
                         ( EzfsBadPath,
                           Printf.sprintf "'%s' is not a valid file" strval )
                     else
-                      let dirpath = String.sub strval 0 slash_idx in
-                      let dirstat = Unix.stat dirpath in
-                      if dirstat.st_kind != S_DIR then
+                      let dirpath = Filename.dirname strval in
+                      let is_dir =
+                        match Unix.stat dirpath with
+                        | stat -> stat.st_kind = S_DIR
+                        | exception Unix.Unix_error _ -> false
+                      in
+                      if is_dir then Ok ()
+                      else
                         Error
                           ( EzfsBadPath,
                             Printf.sprintf "'%s' is not a valid directory"
                               dirpath )
-                      else Ok ()
               | Compatibility -> (
                   match load_compat strval with
                   | Ok _features -> Ok ()
