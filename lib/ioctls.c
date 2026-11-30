@@ -20,6 +20,9 @@
 #include <caml/custom.h>
 
 #define CONFIG_BUF_MINSIZE 262144
+#define HISTORY_BUF_MINSIZE (128 * 1024)
+/* The kernel keeps at most this much history for a pool. */
+#define HISTORY_BUF_MAXSIZE (1024 * 1024 * 1024)
 
 #define ZFS_IOCVER_OZFS 15
 
@@ -562,7 +565,8 @@ caml_zfs_ioc_pool_get_history(value handle, value name, value offset)
 	CAMLparam3 (handle, name, offset);
 	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
-	uint64_t reclen;
+	uint64_t cookie, reclen;
+	size_t size = HISTORY_BUF_MINSIZE;
 	int fd, err;
 
 	fd = Devzfs_val(handle);
@@ -572,17 +576,41 @@ caml_zfs_ioc_pool_get_history(value handle, value name, value offset)
 		Store_field(ret, 0, caml_unix_error_of_code(ENAMETOOLONG));
 		CAMLreturn (ret);
 	}
-	zc.zc_history_len = 128 * 1024;
-	zc.zc_history = (uint64_t)(uintptr_t)malloc(zc.zc_history_len);
+	zc.zc_history = (uint64_t)(uintptr_t)malloc(size);
 	if (zc.zc_history == 0) {
 		err = errno;
 		ret = caml_alloc(1, 1);
 		Store_field(ret, 0, caml_unix_error_of_code(err));
 		CAMLreturn (ret);
 	}
-	zc.zc_history_offset = Int64_val(offset);
+	cookie = Int64_val(offset);
 	caml_release_runtime_system();
-	err = zfs_ioctl(fd, ZFS_IOC_POOL_GET_HISTORY, &zc);
+	for (;;) {
+		/* The kernel updates both of these. */
+		zc.zc_history_offset = cookie;
+		zc.zc_history_len = size;
+		err = zfs_ioctl(fd, ZFS_IOC_POOL_GET_HISTORY, &zc);
+		/* A short read means there is nothing more to read. */
+		if (err || zc.zc_history_len < size)
+			break;
+		/*
+		 * The kernel returns as much as fits, even if that is only
+		 * part of the first record.  A length too large for any record
+		 * means the offset was not the start of one.
+		 */
+		reclen = le64dec((void *)(uintptr_t)zc.zc_history);
+		if (reclen <= size - sizeof reclen ||
+		    reclen > HISTORY_BUF_MAXSIZE - sizeof reclen)
+			break;
+		size = sizeof reclen + reclen;
+		void *oldptr = (void *)zc.zc_history;
+		void *newptr = realloc(oldptr, size);
+		if (newptr == NULL) {
+			err = errno;
+			break;
+		}
+		zc.zc_history = (uint64_t)(uintptr_t)newptr;
+	}
 	caml_acquire_runtime_system();
 	if (err) {
 		void *p = (void *)zc.zc_history;
