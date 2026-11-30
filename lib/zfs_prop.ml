@@ -2496,11 +2496,11 @@ let validate nvl dataset_type zoned create keyok =
 let validate_name name dstypes modifying =
   if (not (Array.mem Snapshot dstypes)) && String.contains name '@' then
     Error "snapshot delimiter '@' is not expected here"
-  else if Array.mem Snapshot dstypes && not (String.contains name '@') then
+  else if dstypes = [| Snapshot |] && not (String.contains name '@') then
     Error "missing '@' delimiter in snapshot name"
   else if (not (Array.mem Bookmark dstypes)) && String.contains name '#' then
     Error "bookmark delimiter '#' is not expected here"
-  else if Array.mem Bookmark dstypes && not (String.contains name '#') then
+  else if dstypes = [| Bookmark |] && not (String.contains name '#') then
     Error "missing '#' delimiter in bookmark name"
   else if modifying && String.contains name '%' then
     Error "invalid character '%' in name"
