@@ -390,31 +390,23 @@ let scan handle poolname scan_func scrub_cmd =
                   && pss.state
                      = Int64.of_int (Util.int_of_dsl_scan_state Scanning)
                 then
-                  if pss.pass_scrub_pause = 0L then (
-                    assert (scrub_cmd = ScrubNormal);
-                    Error (EzfsScrubbing, to_string EzfsScrubbing))
-                  else if scan_func = ScanErrorScrub then (
-                    assert (scrub_cmd = ScrubNormal);
+                  if pss.pass_scrub_pause = 0L then
+                    Error (EzfsScrubbing, to_string EzfsScrubbing)
+                  else if scan_func = ScanErrorScrub then
                     Error
                       ( EzfsScrubPausedToCancel,
-                        to_string EzfsScrubPausedToCancel ))
-                  else (
-                    assert (scan_func = ScanScrub);
-                    assert (scrub_cmd = ScrubPause);
-                    Error (EzfsScrubPaused, to_string EzfsScrubPaused))
+                        to_string EzfsScrubPausedToCancel )
+                  else Error (EzfsScrubPaused, to_string EzfsScrubPaused)
                 else if
                   pss.error_scrub_func
                   = Int64.of_int (Util.int_of_pool_scan_func ScanErrorScrub)
                   && pss.error_scrub_state
                      = Int64.of_int (Util.int_of_dsl_scan_state ErrorScrubbing)
                 then
-                  if pss.pass_error_scrub_pause = 0L then (
-                    assert (scrub_cmd = ScrubNormal);
-                    Error (EzfsErrorScrubbing, to_string EzfsErrorScrubbing))
-                  else (
-                    assert (scan_func = ScanErrorScrub);
-                    assert (scrub_cmd = ScrubPause);
-                    Error (EzfsErrorScrubPaused, to_string EzfsErrorScrubPaused))
+                  if pss.pass_error_scrub_pause = 0L then
+                    Error (EzfsErrorScrubbing, to_string EzfsErrorScrubbing)
+                  else
+                    Error (EzfsErrorScrubPaused, to_string EzfsErrorScrubPaused)
                 else Error (EzfsResilvering, to_string EzfsResilvering)
             | None -> Error (EzfsResilvering, to_string EzfsResilvering))
         | _ -> Error (EzfsResilvering, to_string EzfsResilvering))
@@ -430,12 +422,11 @@ let scan handle poolname scan_func scrub_cmd =
         | ScanScrub | ScanErrorScrub ->
             if scrub_cmd = ScrubPause then
               Printf.sprintf "cannot pause scrubbing %s" poolname
-            else (
-              assert (scrub_cmd = ScrubNormal);
-              Printf.sprintf "cannot scrub %s" poolname)
+            else Printf.sprintf "cannot scrub %s" poolname
         | ScanResilver ->
-            assert (scrub_cmd = ScrubNormal);
-            Printf.sprintf "cannot restart resilver on %s" poolname
+            if scrub_cmd = ScrubPause then
+              Printf.sprintf "cannot pause resilvering %s" poolname
+            else Printf.sprintf "cannot restart resilver on %s" poolname
         | ScanNone -> Printf.sprintf "cannot cancel scrubbing %s" poolname
       in
       Error (e, what, why)
