@@ -65,9 +65,13 @@ external pool_freeze : handle -> string -> (unit, Unix.error) result
 external pool_upgrade : handle -> string -> int64 -> (unit, Unix.error) result
   = "caml_zfs_ioc_pool_upgrade"
 
-(* pool_get_history handle name offset *)
+(* pool_get_history handle name offset
+   Returns whole records and the offset to continue from. *)
 external pool_get_history :
-  handle -> string -> int64 -> (Nvpair.buffer option, Unix.error) result
+  handle ->
+  string ->
+  int64 ->
+  ((int64 * Nvpair.buffer) option, Unix.error) result
   = "caml_zfs_ioc_pool_get_history"
 
 (* vdev_add handle name packed_config check_ashift *)

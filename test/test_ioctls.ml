@@ -514,12 +514,11 @@ let () =
   let rec history_loop offset =
     match Ioctls.pool_get_history handle test_pool_name offset with
     | Ok None -> ()
-    | Ok (Some historybuf) ->
+    | Ok (Some (next_offset, historybuf)) ->
         let historybuf_len = Bigarray.Array1.dim historybuf in
         let rec entries_at size_offset =
-          let size_len = 8 in
-          if size_offset + size_len > historybuf_len then size_offset
-          else
+          if size_offset < historybuf_len then (
+            let size_len = 8 in
             let entry_offset = size_offset + size_len in
             let entry_len =
               let size =
@@ -527,26 +526,22 @@ let () =
               in
               Int64.to_int @@ Bytes.get_int64_le size 0
             in
-            let entry_end = entry_offset + entry_len in
-            if entry_end > historybuf_len then size_offset
-            else
-              let packed_entry =
-                Bigarray.Array1.sub historybuf entry_offset entry_len
-              in
-              let entry = Nvlist.unpack packed_entry in
-              let rec entry_loop pair =
-                match Nvlist.next_nvpair entry pair with
-                | None -> ()
-                | Some p ->
-                    Printf.printf "\t%s\n" @@ Nvpair.name p;
-                    entry_loop @@ Some p
-              in
-              Printf.printf "history entry at offset %u:\n" entry_offset;
-              entry_loop None;
-              entries_at entry_end
+            let packed_entry =
+              Bigarray.Array1.sub historybuf entry_offset entry_len
+            in
+            let entry = Nvlist.unpack packed_entry in
+            let rec entry_loop pair =
+              match Nvlist.next_nvpair entry pair with
+              | None -> ()
+              | Some p ->
+                  Printf.printf "\t%s\n" @@ Nvpair.name p;
+                  entry_loop @@ Some p
+            in
+            Printf.printf "history entry at offset %u:\n" entry_offset;
+            entry_loop None;
+            entries_at (entry_offset + entry_len))
         in
-        let entries_end = Int64.of_int @@ entries_at 0 in
-        let next_offset = Int64.add offset entries_end in
+        entries_at 0;
         history_loop next_offset
     | Error e ->
         Printf.eprintf "pool_get_history failed at offset %Lu\n" offset;

@@ -465,25 +465,22 @@ let get_history handle poolname cookie =
     |> Result.map_error zpool_standard_error
   with
   | Ok None -> Ok None
-  | Ok (Some buf) ->
+  | Ok (Some (next, buf)) ->
       let buflen = Bigarray.Array1.dim buf in
       let rec unpack_record offset records =
-        let recstart = offset + 8 in
-        if recstart >= buflen then (List.rev records, offset)
+        if offset = buflen then List.rev records
         else
+          let recstart = offset + 8 in
           let reclen =
             let size = Bytes.init 8 (fun i -> buf.{offset + i}) in
             Bytes.get_int64_le size 0 |> Int64.to_int
           in
-          if recstart + reclen > buflen then (List.rev records, offset)
-          else
-            let packed_record = Bigarray.Array1.sub buf recstart reclen in
-            let record = Nvlist.unpack packed_record in
-            let next_offset = recstart + reclen in
-            unpack_record next_offset (record :: records)
+          let packed_record = Bigarray.Array1.sub buf recstart reclen in
+          let record = Nvlist.unpack packed_record in
+          let next_offset = recstart + reclen in
+          unpack_record next_offset (record :: records)
       in
-      let records, cookie = unpack_record 0 [] in
-      Ok (Some (records, cookie))
+      Ok (Some (unpack_record 0 [], next))
   | Error (e, why) ->
       let what = Printf.sprintf "cannot get history for '%s'" poolname in
       Error (e, what, why)

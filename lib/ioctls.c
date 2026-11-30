@@ -560,8 +560,9 @@ CAMLprim value
 caml_zfs_ioc_pool_get_history(value handle, value name, value offset)
 {
 	CAMLparam3 (handle, name, offset);
-	CAMLlocal2 (buffer, ret);
+	CAMLlocal3 (buffer, tuple, ret);
 	zfs_cmd_t zc = {"\0"};
+	uint64_t reclen;
 	int fd, err;
 
 	fd = Devzfs_val(handle);
@@ -591,12 +592,31 @@ caml_zfs_ioc_pool_get_history(value handle, value name, value offset)
 	} else {
 		char *p = (char *)zc.zc_history;
 		size_t len = (size_t)zc.zc_history_len;
-		ret = caml_alloc(1, 0);
+		size_t used = 0;
+
+		/* Each record follows its length.  Keep only whole records. */
+		while (len - used >= sizeof reclen) {
+			reclen = le64dec(p + used);
+			if (reclen > len - used - sizeof reclen)
+				break;
+			used += sizeof reclen + reclen;
+		}
 		if (len == 0) {
+			ret = caml_alloc(1, 0);
 			Store_field(ret, 0, Val_none);
+		} else if (used == 0) {
+			/* Without a whole record there can be no progress. */
+			ret = caml_alloc(1, 1);
+			Store_field(ret, 0, caml_unix_error_of_code(EINVAL));
 		} else {
-			buffer = alloc_initialized_bigarray(p, len);
-			Store_field(ret, 0, caml_alloc_some(buffer));
+			buffer = alloc_initialized_bigarray(p, used);
+			tuple = caml_alloc_tuple(2);
+			/* Continue from the start of any partial record. */
+			Store_field(tuple, 0, caml_copy_int64(
+			    zc.zc_history_offset - (len - used)));
+			Store_field(tuple, 1, buffer);
+			ret = caml_alloc(1, 0);
+			Store_field(ret, 0, caml_alloc_some(tuple));
 		}
 		free(p);
 	}
